@@ -1,0 +1,262 @@
+openapi: 3.0.3
+info:
+  title: DealDesk Alerts Service
+  version: 1.0.0
+  description: |
+    HTTP API for alert subscriptions, event ingest, and notification intent records.
+    Mutating routes require `x-api-key`. `GET /health` is public.
+servers:
+  - url: http://localhost:3000
+    description: Local default
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      operationId: getHealth
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+  /v1/subscriptions:
+    post:
+      summary: Create subscription
+      operationId: createSubscription
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscriptionCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      summary: List subscriptions for tenant
+      operationId: listSubscriptions
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Subscription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/events:
+    post:
+      summary: Ingest event (optional Idempotency-Key header)
+      operationId: ingestEvent
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCreate'
+      responses:
+        '200':
+          description: Event processed or idempotent replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event, notifications, idempotentReplay]
+                properties:
+                  event:
+                    $ref: '#/components/schemas/Event'
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  idempotentReplay:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/notifications:
+    get:
+      summary: List notifications for tenant (newest first)
+      operationId: listNotifications
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+  parameters:
+    TenantId:
+      name: tenantId
+      in: query
+      required: true
+      schema:
+        type: string
+        minLength: 1
+  responses:
+    BadRequest:
+      description: Validation error
+    Unauthorized:
+      description: Missing or invalid x-api-key
+  schemas:
+    SubscriptionCreate:
+      type: object
+      required: [tenantId, channel, destination]
+      properties:
+        tenantId:
+          type: string
+        channel:
+          type: string
+          enum: [EMAIL, WEBHOOK]
+        destination:
+          type: string
+          description: Email address if EMAIL; HTTPS URL if WEBHOOK
+        filters:
+          type: object
+          description: |
+            Must include support for `dealStage` (string) and `minAmount` (number) when used.
+            Additional keys are stored and ignored by matching until supported.
+          additionalProperties: true
+          properties:
+            dealStage:
+              type: string
+            minAmount:
+              type: number
+    Subscription:
+      type: object
+      properties:
+        subscriptionId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+        channel:
+          type: string
+          enum: [EMAIL, WEBHOOK]
+        destination:
+          type: string
+        filters:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    EventCreate:
+      type: object
+      required: [tenantId, dealId, dealStage, amount, occurredAt]
+      properties:
+        tenantId:
+          type: string
+        dealId:
+          type: string
+        dealStage:
+          type: string
+        amount:
+          type: number
+        occurredAt:
+          type: string
+          format: date-time
+    Event:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+        dealId:
+          type: string
+        dealStage:
+          type: string
+        amount:
+          type: number
+        occurredAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    Notification:
+      type: object
+      properties:
+        notificationId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+        eventId:
+          type: string
+          format: uuid
+        subscriptionId:
+          type: string
+          format: uuid
+        channel:
+          type: string
+        destination:
+          type: string
+        payloadSummary:
+          type: object
+        status:
+          type: string
+          enum: [QUEUED]
+        createdAt:
+          type: string
+          format: date-time

@@ -1,0 +1,28 @@
+{
+  "name": "alerts-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "migrate": "node scripts/migrate.mjs",
+    "test": "cross-env NODE_ENV=test mocha --timeout 15000 \"tests/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@hapi/hapi": "^21.3.12",
+    "dotenv": "^16.4.5",
+    "joi": "^17.13.3",
+    "pg": "^8.13.1",
+    "winston": "^3.17.0"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3",
+    "chai": "^5.1.2",
+    "mocha": "^11.0.1",
+    "supertest": "^7.0.0"
+  }
+}
